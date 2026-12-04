@@ -1257,7 +1257,6 @@ function getToolDefinitions(): array
                 'properties' => [
                     'order_id' => ['type' => 'string', 'description' => '订单号或订单 ID（可选）。纯数字（如 21071356717618744607449368）按订单 ID 查；含字母（如 MG3812）按订单号查。与 email 至少传一个。'],
                     'email'    => ['type' => 'string', 'description' => '买家邮箱（可选）。order_id 未传或查不到时使用；命中多笔时返回每笔的完整详情（文本较长，订单过多会被截断）。与 order_id 至少传一个。'],
-                    'include_risks' => ['type' => 'boolean', 'description' => '是否一并查询每笔订单的欺诈风险并追加到 orders[i].risks（默认 true）。按邮箱命中多笔订单时会产生多次风控接口调用，不需要风控信息时可传 false 关闭。', 'default' => true],
                 ],
                 'required' => [],
             ],
@@ -1518,24 +1517,10 @@ function attachOrderRisks(array $data): array
     return $data;
 }
 
-/** include_risks 是否启用（默认 true；显式 false / 'false' / 0 关闭） */
-function wantsRisks(array $args): bool
-{
-    if (!array_key_exists('include_risks', $args)) {
-        return true;
-    }
-    $v = $args['include_risks'];
-    if (is_string($v)) {
-        return !in_array(strtolower(trim($v)), ['false', '0', 'no', 'off', ''], true);
-    }
-    return (bool) $v;
-}
-
 function toolGetOrder(array $args): array
 {
     $id    = trim((string) ($args['order_id'] ?? ''));
     $email = trim((string) ($args['email'] ?? ''));
-    $withRisks = wantsRisks($args);
 
     if ($id === '' && $email === '') {
         return toolError('错误：请至少提供 order_id（订单号 / 订单 ID）或 email 之一');
@@ -1561,7 +1546,7 @@ function toolGetOrder(array $args): array
             return failText($r);
         }
         if (countList($r['data'], ['orders', 'items', 'data']) > 0) {
-            $data = $withRisks && is_array($r['data']) ? attachOrderRisks($r['data']) : $r['data'];
+            $data = is_array($r['data']) ? attachOrderRisks($r['data']) : $r['data'];
             return formatResult("{$label} 详情：", $data);
         }
 
@@ -1593,12 +1578,12 @@ function toolGetOrder(array $args): array
     }
 
     if ($n === 1) {
-        $data = $withRisks && is_array($r2['data']) ? attachOrderRisks($r2['data']) : $r2['data'];
+        $data = is_array($r2['data']) ? attachOrderRisks($r2['data']) : $r2['data'];
         return formatResult($prefix . "按邮箱 {$email} 找到 1 笔订单：", $data);
     }
 
     // 多笔：每笔都输出完整详情（注意：文本会较长，超出上限会截断）
-    $data = $withRisks && is_array($r2['data']) ? attachOrderRisks($r2['data']) : $r2['data'];
+    $data = is_array($r2['data']) ? attachOrderRisks($r2['data']) : $r2['data'];
     return formatResult(
         $prefix . "邮箱 {$email} 下共 {$n} 笔订单（完整详情）：",
         $data
